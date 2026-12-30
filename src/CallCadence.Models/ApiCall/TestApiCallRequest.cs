@@ -14,4 +14,5 @@ public sealed class TestApiCallRequest
     public List<NamedValue> Parameters { get; set; } = [];
     public int? BodyEncoding { get; set; }
     public int? ExpectedStatusCode { get; set; }
+    public Guid? OAuthConfigurationId { get; set; }
 }

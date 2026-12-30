@@ -33,6 +33,8 @@ services:
       Jwt__Issuer: "CallCadence.API"
       Jwt__Audience: "CallCadence.UI"
       Jwt__ExpiryMinutes: 60
+      # Encrypts stored OAuth secrets; generate with: openssl rand -hex 32
+      OAuth__EncryptionKey: "${OAUTH_ENCRYPTION_KEY:-}"
       
       AllowedUiReturnUrls: "${UI_URI},${API_URI}"
 

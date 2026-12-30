@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using CallCadence.Application.ApiCall;
+using CallCadence.Application.OAuth;
 using CallCadence.Domain.ApiCall;
 using CallCadence.Domain.Paging;
 using CallCadence.Models.Auth;
@@ -38,6 +39,7 @@ public sealed class CallCadenceApiClient
     {
         return exception switch
         {
+            ApiValidationException => exception.Message,
             HttpRequestException => GetApiUnavailableMessage(),
             InvalidOperationException when exception.InnerException is SocketException => GetApiUnavailableMessage(),
             _ => fallbackMessage
@@ -227,6 +229,36 @@ public sealed class CallCadenceApiClient
     public async Task ClearAllDashboardErrorsAsync()
     {
         await _httpClient.PostAsync("api/dashboard/errors/clear-all", null);
+    }
+
+    public async Task<List<OAuthConfigurationDto>> GetOAuthConfigurationsAsync()
+    {
+        return await _httpClient.GetFromJsonAsync<List<OAuthConfigurationDto>>("api/OAuthConfigurations") ?? [];
+    }
+
+    public async Task SaveOAuthConfigurationAsync(Guid? id, UpsertOAuthConfigurationRequest request)
+    {
+        using var response = id is null
+            ? await _httpClient.PostAsJsonAsync("api/OAuthConfigurations", request)
+            : await _httpClient.PutAsJsonAsync($"api/OAuthConfigurations/{id}", request);
+        await ThrowWithApiMessageAsync(response);
+    }
+
+    public async Task DeleteOAuthConfigurationAsync(Guid id)
+    {
+        using var response = await _httpClient.DeleteAsync($"api/OAuthConfigurations/{id}");
+        await ThrowWithApiMessageAsync(response);
+    }
+
+    // Surfaces the API's validation message to the user.
+    private static async Task ThrowWithApiMessageAsync(HttpResponseMessage response)
+    {
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict)
+        {
+            throw new ApiValidationException((await response.Content.ReadAsStringAsync()).Trim('"'));
+        }
+
+        response.EnsureSuccessStatusCode();
     }
 
     public async Task<List<ApiCallDto>> GetApiCallsAsync()

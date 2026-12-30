@@ -6,6 +6,7 @@ using CallCadence.API.Dashboard;
 using CallCadence.API.Hubs;
 using CallCadence.Application.ApiCall;
 using CallCadence.Domain.ApiCall;
+using CallCadence.Infrastructure.OAuth;
 using Cronos;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,7 @@ public sealed class CallApiService
     private readonly IHubContext<GenericHub> _hubContext;
     private readonly CallCadenceDbContext _dbContext;
     private readonly IRecurringJobManager _recurringJobManager;
+    private readonly IOAuthTokenService? _oauthTokenService;
 
     public CallApiService(
         IApiCallRepository apiCallRepository,
@@ -46,8 +48,10 @@ public sealed class CallApiService
         ApiCallActivityTracker activityTracker,
         IHubContext<GenericHub> hubContext,
         CallCadenceDbContext dbContext,
-        IRecurringJobManager recurringJobManager)
+        IRecurringJobManager recurringJobManager,
+        IOAuthTokenService? oauthTokenService = null)
     {
+        _oauthTokenService = oauthTokenService;
         _apiCallRepository = apiCallRepository;
         _logRepository = logRepository;
         _httpClientFactory = httpClientFactory;
@@ -257,6 +261,8 @@ public sealed class CallApiService
             response.RequestParameters = processedParameters;
             response.RequestBody = processedPayload;
 
+            await ApplyOAuthTokenAsync(httpRequest, request.OAuthConfigurationId, processedHeaders);
+
             var httpResponse = await httpClient.SendAsync(httpRequest);
             stopwatch.Stop();
 
@@ -366,6 +372,8 @@ public sealed class CallApiService
                 log.RequestParameters = processedParameters;
                 log.RequestBody = processedPayload;
 
+                await ApplyOAuthTokenAsync(request, apiCall.OAuthConfigurationId, processedHeaders);
+
                 var response = await httpClient.SendAsync(request);
                 stopwatch.Stop();
 
@@ -424,6 +432,28 @@ public sealed class CallApiService
             errorMessage);
 
         await _hubContext.Clients.All.SendAsync("ApiCallCompleted", completionEvent);
+    }
+
+    // The OAuth token replaces any manually configured Authorization header.
+    private async Task ApplyOAuthTokenAsync(
+        HttpRequestMessage request,
+        Guid? oauthConfigurationId,
+        List<NamedValue> loggedHeaders)
+    {
+        if (!oauthConfigurationId.HasValue)
+        {
+            return;
+        }
+
+        var tokenService = _oauthTokenService
+            ?? throw new InvalidOperationException("OAuth token service is not available.");
+        var token = await tokenService.GetAccessTokenAsync(oauthConfigurationId.Value);
+
+        const string headerName = "Authorization";
+        request.Headers.Remove(headerName);
+        request.Headers.TryAddWithoutValidation(headerName, $"Bearer {token}");
+        loggedHeaders.RemoveAll(h => string.Equals(h.Name, headerName, StringComparison.OrdinalIgnoreCase));
+        loggedHeaders.Add(new NamedValue { Name = headerName, Value = MaskedSensitiveValue });
     }
 
     private static HttpContent CreateBodyContent(string payload, int? bodyEncoding, string? contentTypeHeaderValue = null)

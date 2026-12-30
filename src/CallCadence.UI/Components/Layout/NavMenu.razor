@@ -10,6 +10,7 @@
         <MudNavGroup Title="Settings" Icon="@Icons.Material.Filled.Settings" Expanded="@IsSettingsExpanded">
             <MudNavLink Href="/settings/users" Match="NavLinkMatch.Prefix">Users</MudNavLink>
             <MudNavLink Href="/settings/sso-configuration" Match="NavLinkMatch.Prefix">SSO Configuration</MudNavLink>
+            <MudNavLink Href="/settings/oauth" Match="NavLinkMatch.Prefix">OAuth Configurations</MudNavLink>
         </MudNavGroup>
         @if (HangfireDashboardUrl is not null)
         {

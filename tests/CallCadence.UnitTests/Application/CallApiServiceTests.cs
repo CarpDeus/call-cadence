@@ -7,6 +7,7 @@ using CallCadence.API.Dashboard;
 using CallCadence.API.Hubs;
 using CallCadence.Domain.ApiCall;
 using CallCadence.Infrastructure.ApiCall;
+using CallCadence.Infrastructure.OAuth;
 using FluentAssertions;
 using Hangfire;
 using Moq;
@@ -416,6 +417,57 @@ public sealed class CallApiServiceTests
         {
             return Task.FromResult(handler(request));
         }
+    }
+
+    [Test]
+    public async Task ExecuteApiCallAsync_ShouldReplaceAuthorizationWithOAuthTokenAndMaskIt()
+    {
+        var apiCall = new ApiCall
+        {
+            Id = Guid.NewGuid(),
+            Title = "Test",
+            Description = "Test",
+            HttpMethod = "GET",
+            EndpointUrl = "https://example.com/api",
+            IsActive = true,
+            Headers = [new NamedValue { Name = "Authorization", Value = "Basic manual" }],
+            OAuthConfigurationId = Guid.NewGuid()
+        };
+        string? sentAuthorization = null;
+        var capturedLog = default(ApiCallLog);
+        var httpClient = new HttpClient(new TestHttpMessageHandler(request =>
+        {
+            sentAuthorization = request.Headers.Authorization?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        var repository = new Mock<IApiCallRepository>();
+        repository.Setup(r => r.GetByIdAsync(apiCall.Id)).ReturnsAsync(apiCall);
+        var logRepository = new Mock<IApiCallLogRepository>();
+        logRepository.Setup(r => r.CreateAsync(It.IsAny<ApiCallLog>()))
+            .ReturnsAsync((ApiCallLog log) => capturedLog = log);
+        var httpClientFactory = new Mock<IHttpClientFactory>();
+        httpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
+        var tokenService = new Mock<IOAuthTokenService>();
+        tokenService.Setup(t => t.GetAccessTokenAsync(apiCall.OAuthConfigurationId.Value, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("jwt");
+
+        var service = new CallApiService(
+            repository.Object,
+            logRepository.Object,
+            httpClientFactory.Object,
+            new Mock<ISentryService>().Object,
+            new ApiCallActivityTracker(),
+            CreateHubContextMock().Object,
+            CreateDbContext(),
+            new Mock<IRecurringJobManager>().Object,
+            tokenService.Object);
+
+        await service.ExecuteApiCallAsync(apiCall.Id, Guid.NewGuid());
+
+        sentAuthorization.Should().Be("Bearer jwt");
+        capturedLog!.RequestHeaders.Should().ContainSingle(h => h.Name == "Authorization")
+            .Which.Value.Should().Be("***");
     }
 
     [Test]

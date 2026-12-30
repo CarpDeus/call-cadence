@@ -19,6 +19,7 @@ public sealed class ApiCallArchive
     public bool LogErrorsToSentry { get; set; }
     public int? BodyEncoding { get; set; }
     public int? ExpectedStatusCode { get; set; }
+    public Guid? OAuthConfigurationId { get; set; }
     public DateTime ArchivedAt { get; set; }
     public DateTime OriginalCreatedAt { get; set; }
     public DateTime OriginalModifiedAt { get; set; }

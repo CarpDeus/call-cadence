@@ -18,7 +18,10 @@ public sealed class ApiCallManagementServiceTests
     {
         _mockApiCallRepository = new Mock<IApiCallRepository>();
         _mockArchiveRepository = new Mock<IApiCallArchiveRepository>();
-        _service = new ApiCallManagementService(_mockApiCallRepository.Object, _mockArchiveRepository.Object);
+        _service = new ApiCallManagementService(
+            _mockApiCallRepository.Object,
+            _mockArchiveRepository.Object,
+            Mock.Of<CallCadence.Application.OAuth.IOAuthConfigurationService>());
     }
 
     [Test]

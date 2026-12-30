@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @using System.Text.Json
 @using CallCadence.Application.ApiCall
+@using CallCadence.Application.OAuth
 @using CallCadence.Domain.ApiCall
 @using CallCadence.Domain.Paging
 @using Cronos
@@ -48,6 +49,15 @@
                     @foreach (var (statusCode, statusDescription) in HttpStatusCodes)
                     {
                         <MudSelectItem T="int?" Value="@((int?)statusCode)">@statusCode - @statusDescription</MudSelectItem>
+                    }
+                </MudSelect>
+
+                <MudSelect T="Guid?" Label="OAuth Configuration" @bind-Value="_model.OAuthConfigurationId" Clearable="true"
+                           ToStringFunc="@(id => _oauthConfigurations.FirstOrDefault(c => c.Id == id)?.Name ?? string.Empty)"
+                           HelperText="Optional: sends a bearer token, replacing any Authorization header.">
+                    @foreach (var configuration in _oauthConfigurations)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)configuration.Id)">@configuration.Name</MudSelectItem>
                     }
                 </MudSelect>
 
@@ -592,10 +602,20 @@
     private string? _logMethodFilter;
     private int? _logResponseClassFilter;
     private List<string> _logMethods = [];
+    private List<OAuthConfigurationDto> _oauthConfigurations = [];
 
     private async Task InitializeAsync()
     {
         _isEditMode = ApiCallId.HasValue;
+
+        try
+        {
+            _oauthConfigurations = await ApiClient.GetOAuthConfigurationsAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ApiClient.GetErrorMessage(ex, "Unable to load OAuth configurations.");
+        }
 
         if (_isEditMode && ApiCallId.HasValue)
         {
@@ -620,6 +640,7 @@
                     LogErrorsToSentry = apiCall.LogErrorsToSentry,
                     BodyEncoding = apiCall.BodyEncoding,
                     ExpectedStatusCode = apiCall.ExpectedStatusCode,
+                    OAuthConfigurationId = apiCall.OAuthConfigurationId,
                     Headers = apiCall.Headers,
                     Parameters = apiCall.Parameters
                 };
@@ -679,6 +700,7 @@
                     LogErrorsToSentry = _model.LogErrorsToSentry,
                     BodyEncoding = _model.BodyEncoding,
                     ExpectedStatusCode = _model.ExpectedStatusCode,
+                    OAuthConfigurationId = _model.OAuthConfigurationId,
                     Headers = _model.Headers,
                     Parameters = _model.Parameters
                 });
@@ -696,6 +718,7 @@
                     LogErrorsToSentry = _model.LogErrorsToSentry,
                     BodyEncoding = _model.BodyEncoding,
                     ExpectedStatusCode = _model.ExpectedStatusCode,
+                    OAuthConfigurationId = _model.OAuthConfigurationId,
                     Headers = _model.Headers,
                     Parameters = _model.Parameters
                 });
@@ -747,6 +770,7 @@
                 Payload = _model.Payload,
                 BodyEncoding = _model.BodyEncoding,
                 ExpectedStatusCode = _model.ExpectedStatusCode,
+                OAuthConfigurationId = _model.OAuthConfigurationId,
                 Headers = _model.Headers,
                 Parameters = _model.Parameters
             });
@@ -1163,6 +1187,7 @@
         public bool LogErrorsToSentry { get; set; } = false;
         public int? BodyEncoding { get; set; }
         public int? ExpectedStatusCode { get; set; }
+        public Guid? OAuthConfigurationId { get; set; }
         public List<CallCadence.Domain.ApiCall.NamedValue> Headers { get; set; } = [];
         public List<CallCadence.Domain.ApiCall.NamedValue> Parameters { get; set; } = [];
     }

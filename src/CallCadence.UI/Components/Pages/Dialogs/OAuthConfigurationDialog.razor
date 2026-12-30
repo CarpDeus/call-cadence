@@ -1,0 +1,115 @@
+@using CallCadence.Application.OAuth
+@using CallCadence.Domain.OAuth
+@using CallCadence.UI.Services
+@inject CallCadenceApiClient ApiClient
+
+<MudDialog>
+    <DialogContent>
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+        <MudStack Spacing="2">
+            <MudTextField Label="Name" @bind-Value="_request.Name" Required="true" />
+            <MudSelect T="OAuthAuthenticationType" Label="Authentication Type" @bind-Value="_request.AuthenticationType">
+                @foreach (var type in Enum.GetValues<OAuthAuthenticationType>())
+                {
+                    <MudSelectItem T="OAuthAuthenticationType" Value="@type">@TypeLabel(type)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField Label="Authority (issuer URL)" @bind-Value="_request.Authority"
+                          HelperText="Used for OIDC discovery when no token endpoint is given." />
+            <MudTextField Label="Token Endpoint" @bind-Value="_request.TokenEndpoint"
+                          Placeholder="https://identity.example.com/application/o/token/" />
+            <MudTextField Label="Client ID" @bind-Value="_request.ClientId" Required="true" />
+            @if (_request.AuthenticationType == OAuthAuthenticationType.UsernameAppPassword)
+            {
+                <MudTextField Label="Username" @bind-Value="_request.Username" Required="true" />
+            }
+            <MudTextField Label="@SecretLabel" @bind-Value="_request.Secret" InputType="InputType.Password"
+                          HelperText="@SecretHelp" />
+            <MudTextField Label="Scope (optional)" @bind-Value="_request.Scope"
+                          HelperText="Space-separated, e.g. 'openid profile'." />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_isSaving" OnClick="@(() => MudDialog.Cancel())">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_isSaving" OnClick="SubmitAsync">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public OAuthConfigurationDto? Configuration { get; set; }
+
+    private UpsertOAuthConfigurationRequest _request = new();
+    private bool _isSaving;
+    private string? _error;
+
+    internal static string TypeLabel(OAuthAuthenticationType type) => type switch
+    {
+        OAuthAuthenticationType.UsernameAppPassword => "Client ID, username, application password",
+        OAuthAuthenticationType.EncodedSecret => "Client ID and encoded secret",
+        _ => "Client ID and client secret"
+    };
+
+    private string SecretLabel => _request.AuthenticationType switch
+    {
+        OAuthAuthenticationType.UsernameAppPassword => "Application Password",
+        OAuthAuthenticationType.EncodedSecret => "Encoded Secret",
+        _ => "Client Secret"
+    };
+
+    private string SecretHelp
+    {
+        get
+        {
+            var help = _request.AuthenticationType == OAuthAuthenticationType.EncodedSecret
+                ? "Base64 of 'username:application-password'. "
+                : string.Empty;
+            return Configuration is null
+                ? help
+                : help + "Leave blank to keep it (required again if the type or URLs change).";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        if (Configuration is not null)
+        {
+            _request = new UpsertOAuthConfigurationRequest
+            {
+                Name = Configuration.Name,
+                AuthenticationType = Configuration.AuthenticationType,
+                Authority = Configuration.Authority,
+                TokenEndpoint = Configuration.TokenEndpoint,
+                ClientId = Configuration.ClientId,
+                Username = Configuration.Username,
+                Scope = Configuration.Scope
+            };
+        }
+    }
+
+    private async Task SubmitAsync()
+    {
+        _isSaving = true;
+        _error = null;
+
+        try
+        {
+            await ApiClient.SaveOAuthConfigurationAsync(Configuration?.Id, _request);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (Exception ex)
+        {
+            _error = ApiClient.GetErrorMessage(ex, "Unable to save the configuration.");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

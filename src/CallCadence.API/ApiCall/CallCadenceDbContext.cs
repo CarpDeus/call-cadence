@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CallCadence.API.Auth;
 using CallCadence.Domain.ApiCall;
+using CallCadence.Domain.OAuth;
 using CallCadence.Domain.Tags;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -40,6 +41,7 @@ public sealed class CallCadenceDbContext : IdentityDbContext<AdminUser>, IDataPr
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<ApiCallStats> ApiCallStats => Set<ApiCallStats>();
+    public DbSet<OAuthConfiguration> OAuthConfigurations => Set<OAuthConfiguration>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +75,30 @@ public sealed class CallCadenceDbContext : IdentityDbContext<AdminUser>, IDataPr
                 .WithMany()
                 .HasForeignKey(e => e.BodyEncoding)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<OAuthConfiguration>()
+                .WithMany()
+                .HasForeignKey(e => e.OAuthConfigurationId)
+                .HasPrincipalKey(c => c.Id)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OAuthConfiguration>(entity =>
+        {
+            entity.ToTable("OAuthConfigurations");
+            entity.HasKey(e => e.PkId);
+            entity.Property(e => e.PkId).UseIdentityColumn();
+            entity.Property(e => e.Id).IsRequired();
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+            entity.HasIndex(e => e.Name).IsUnique();
+            entity.Property(e => e.AuthenticationType).IsRequired();
+            entity.Property(e => e.Authority).HasMaxLength(2000);
+            entity.Property(e => e.TokenEndpoint).HasMaxLength(2000);
+            entity.Property(e => e.ClientId).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Username).HasMaxLength(200);
+            entity.Property(e => e.EncryptedSecret).IsRequired();
+            entity.Property(e => e.Scope).HasMaxLength(1000);
+            entity.Property(e => e.CreatedAt).IsRequired();
+            entity.Property(e => e.ModifiedAt).IsRequired();
         });
 
         modelBuilder.Entity<ApiCallSchedule>(entity =>

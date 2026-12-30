@@ -46,6 +46,7 @@ You can find a sample docker-compose files here:
 | API_URI | The URI for the Call Cadence API Server. |
 | CALLCADENCE_DB | The connection string for the Call Cadence database if you are using a SQL Server outside of the docker stack. |
 | CALLCADENCE_HANGFIRE_DB | The connection string for the Call Cadence hangfire database if you are using a SQL Server outside of the docker stack. |
+| OAUTH_ENCRYPTION_KEY | Key used to encrypt stored OAuth secrets (at least 32 characters). Only required if you use OAuth configurations. |
 
 ### Reverse Proxy
 Call Cadence works best with HTTPS and I have it running under [NPM](https://nginxproxymanager.com/).  It does require that websockets  several advanced settings are configured:
@@ -79,6 +80,21 @@ The application uses SQL Server for the permanent data store for both API call s
 
 Authentication uses **JWT bearer tokens** so the UI and API can be deployed on **separate domains and servers**. The API issues a signed JWT on login/registration (and after SSO sign-in), and the UI sends it as a `Bearer` token on all API and SignalR calls. This is configured in the docker-compose.
 
+### OAuth2/OIDC for API Calls
+
+Admins can create OAuth configurations under **OAuth** in the navigation (`/settings/oauth`), then select one on any API call. A JWT is requested with the `client_credentials` grant and sent as `Authorization: Bearer <token>`, replacing any manually configured `Authorization` header.
+
+| Authentication type | Token request fields |
+| ------------------- | -------------------- |
+| Client ID, username and application password | `client_id`, `username`, `password` |
+| Client ID and encoded secret | `client_id`, `client_secret` (paste the already encoded value, e.g. authentik's base64 of `username:app-password`) |
+| Client ID and client secret | `client_id`, `client_secret` (as issued by the provider) |
+
+- Provide either the token endpoint, or the authority to discover it from `/.well-known/openid-configuration`.
+- Scope is optional (space separated).
+- Secrets are encrypted with AES-256-GCM using the `OAuth__EncryptionKey` setting. Generate one with `openssl rand -hex 32`. Changing it means re-entering all secrets.
+- Tokens are cached in memory until shortly before they expire.
+- Configurations are shared: any user who can edit an API call can attach one to it, and its token is sent to that call's URL.
 
 ## Cron Expression Examples
 

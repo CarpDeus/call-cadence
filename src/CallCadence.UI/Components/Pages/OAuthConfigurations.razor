@@ -1,0 +1,112 @@
+@page "/settings/oauth"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using CallCadence.Application.OAuth
+@using CallCadence.Domain.OAuth
+@using CallCadence.UI.Services
+@using CallCadence.UI.Components.Pages.Dialogs
+@inject CallCadenceApiClient ApiClient
+@inject IDialogService DialogService
+
+<PageTitle>Settings - OAuth Configurations</PageTitle>
+
+<AuthGuard Roles="Admin" OnAuthenticated="LoadAsync">
+    <MudPaper Class="pa-4 pa-md-6 mx-auto" Style="max-width: 1100px;">
+        <MudText Typo="Typo.h4" GutterBottom="true">OAuth Configurations</MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">
+            Reusable OAuth2/OIDC credentials used to obtain a bearer token for API calls.
+        </MudText>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudTable Items="_configurations" Loading="_isLoading" Hover="true" Dense="true" Class="mb-4">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Type</MudTh>
+                <MudTh>Client ID</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Type">@OAuthConfigurationDialog.TypeLabel(context.AuthenticationType)</MudTd>
+                <MudTd DataLabel="Client ID">@context.ClientId</MudTd>
+                <MudTd DataLabel="Actions">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" title="Edit configuration"
+                                   OnClick="@(() => OpenDialogAsync(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" title="Delete configuration"
+                                   OnClick="@(() => DeleteAsync(context))" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2">No OAuth configurations defined.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="@(() => OpenDialogAsync(null))">
+            Add Configuration
+        </MudButton>
+    </MudPaper>
+</AuthGuard>
+
+@code {
+    private List<OAuthConfigurationDto> _configurations = [];
+    private bool _isLoading = true;
+    private string? _error;
+
+    private async Task LoadAsync()
+    {
+        await ApiClient.RehydrateSessionAsync();
+        _error = null;
+
+        try
+        {
+            _configurations = await ApiClient.GetOAuthConfigurationsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiClient.GetErrorMessage(ex, "Unable to load OAuth configurations.");
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenDialogAsync(OAuthConfigurationDto? configuration)
+    {
+        var parameters = new DialogParameters<OAuthConfigurationDialog> { { x => x.Configuration, configuration } };
+        var title = configuration is null ? "Add Configuration" : $"Edit Configuration: {configuration.Name}";
+        var dialog = await DialogService.ShowAsync<OAuthConfigurationDialog>(title, parameters);
+        var result = await dialog.Result;
+
+        if (result is { Canceled: false })
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(OAuthConfigurationDto configuration)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete configuration", $"Delete '{configuration.Name}'?", yesText: "Delete", cancelText: "Cancel");
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await ApiClient.DeleteOAuthConfigurationAsync(configuration.Id);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ApiClient.GetErrorMessage(ex, "Unable to delete the configuration.");
+        }
+    }
+}

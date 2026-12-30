@@ -4,6 +4,8 @@ using CallCadence.API.Auth;
 using CallCadence.API.Dashboard;
 using CallCadence.API.Hubs;
 using CallCadence.Application.ApiCall;
+using CallCadence.Application.OAuth;
+using CallCadence.Infrastructure.OAuth;
 using CallCadence.Application.Tags;
 using CallCadence.Domain.ApiCall;
 using CallCadence.Domain.Tags;
@@ -51,6 +53,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 // Add HttpClient factory
 builder.Services.AddHttpClient();
+// Token requests carry credentials, so they must never be replayed to a redirect target.
+builder.Services.AddHttpClient(OAuthTokenService.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -113,6 +118,9 @@ builder.Services.AddScoped<ApiCallManagementService>();
 builder.Services.AddScoped<CallApiService>();
 builder.Services.AddScoped<HangfireScheduleStartupSynchronizer>();
 builder.Services.AddScoped<TagService>();
+builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
+builder.Services.AddScoped<IOAuthConfigurationService, OAuthConfigurationService>();
+builder.Services.AddScoped<IOAuthTokenService, OAuthTokenService>();
 builder.Services.AddSingleton<ApiCallActivityTracker>();
 
 // ── SSO configuration ────────────────────────────────────────────────────────

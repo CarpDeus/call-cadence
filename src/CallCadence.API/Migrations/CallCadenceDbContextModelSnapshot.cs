@@ -139,39 +139,6 @@ namespace CallCadence.API.Migrations
                     b.ToTable("SsoConfigurations", (string)null);
                 });
 
-            modelBuilder.Entity("CallCadence.Infrastructure.ApiCall.BodyEncoding", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedNever()
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("BodyEncodings", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Name = "JSON"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Name = "XML"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Name = "x-www-form-urlencoded"
-                        });
-                });
-
             modelBuilder.Entity("CallCadence.Domain.ApiCall.ApiCall", b =>
                 {
                     b.Property<long>("PkId")
@@ -180,11 +147,11 @@ namespace CallCadence.API.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("PkId"));
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
                     b.Property<int?>("BodyEncoding")
                         .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -220,6 +187,9 @@ namespace CallCadence.API.Migrations
                     b.Property<DateTime>("ModifiedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("OAuthConfigurationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Parameters")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -238,6 +208,8 @@ namespace CallCadence.API.Migrations
 
                     b.HasIndex("Id")
                         .IsUnique();
+
+                    b.HasIndex("OAuthConfigurationId");
 
                     b.ToTable("ApiCalls", (string)null);
                 });
@@ -289,6 +261,9 @@ namespace CallCadence.API.Migrations
 
                     b.Property<bool>("LogErrorsToSentry")
                         .HasColumnType("bit");
+
+                    b.Property<Guid?>("OAuthConfigurationId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("OriginalCreatedAt")
                         .HasColumnType("datetime2");
@@ -451,6 +426,64 @@ namespace CallCadence.API.Migrations
                     b.ToTable("ApiCallStats", (string)null);
                 });
 
+            modelBuilder.Entity("CallCadence.Domain.OAuth.OAuthConfiguration", b =>
+                {
+                    b.Property<long>("PkId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("PkId"));
+
+                    b.Property<int>("AuthenticationType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Authority")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EncryptedSecret")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ModifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Scope")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("TokenEndpoint")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("PkId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("OAuthConfigurations", (string)null);
+                });
+
             modelBuilder.Entity("CallCadence.Domain.Tags.Tag", b =>
                 {
                     b.Property<long>("PkId")
@@ -470,6 +503,38 @@ namespace CallCadence.API.Migrations
                         .IsUnique();
 
                     b.ToTable("Tags", (string)null);
+                });
+
+            modelBuilder.Entity("CallCadence.Infrastructure.ApiCall.BodyEncoding", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BodyEncodings", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "JSON"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Name = "XML"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Name = "x-www-form-urlencoded"
+                        });
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -629,6 +694,12 @@ namespace CallCadence.API.Migrations
                     b.HasOne("CallCadence.Infrastructure.ApiCall.BodyEncoding", null)
                         .WithMany()
                         .HasForeignKey("BodyEncoding")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("CallCadence.Domain.OAuth.OAuthConfiguration", null)
+                        .WithMany()
+                        .HasForeignKey("OAuthConfigurationId")
+                        .HasPrincipalKey("Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

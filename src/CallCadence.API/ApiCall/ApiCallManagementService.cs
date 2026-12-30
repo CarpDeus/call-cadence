@@ -1,3 +1,4 @@
+using CallCadence.Application.OAuth;
 using CallCadence.Domain.ApiCall;
 
 namespace CallCadence.Application.ApiCall;
@@ -10,12 +11,24 @@ public sealed class ApiCallManagementService
     private readonly IApiCallRepository _apiCallRepository;
     private readonly IApiCallArchiveRepository _archiveRepository;
 
+    private readonly IOAuthConfigurationService _oauthConfigurations;
+
     public ApiCallManagementService(
         IApiCallRepository apiCallRepository,
-        IApiCallArchiveRepository archiveRepository)
+        IApiCallArchiveRepository archiveRepository,
+        IOAuthConfigurationService oauthConfigurations)
     {
         _apiCallRepository = apiCallRepository;
         _archiveRepository = archiveRepository;
+        _oauthConfigurations = oauthConfigurations;
+    }
+
+    private async Task ValidateOAuthConfigurationAsync(Guid? id)
+    {
+        if (id.HasValue && !await _oauthConfigurations.ExistsAsync(id.Value))
+        {
+            throw new ArgumentException($"OAuth configuration {id} does not exist.");
+        }
     }
 
     public async Task<ApiCallDto> CreateAsync(CreateApiCallDto dto)
@@ -23,6 +36,7 @@ public sealed class ApiCallManagementService
         ValidateNoMacrosInNames(dto.Headers, dto.Parameters);
         ValidateBodyEncoding(dto.BodyEncoding);
         var bodyEncoding = NormalizeBodyEncoding(dto.Payload, dto.BodyEncoding);
+        await ValidateOAuthConfigurationAsync(dto.OAuthConfigurationId);
 
         var apiCall = new Domain.ApiCall.ApiCall
         {
@@ -38,6 +52,7 @@ public sealed class ApiCallManagementService
             LogErrorsToSentry = dto.LogErrorsToSentry,
             BodyEncoding = bodyEncoding,
             ExpectedStatusCode = dto.ExpectedStatusCode,
+            OAuthConfigurationId = dto.OAuthConfigurationId,
             CreatedAt = DateTime.UtcNow,
             ModifiedAt = DateTime.UtcNow
         };
@@ -62,6 +77,7 @@ public sealed class ApiCallManagementService
         ValidateNoMacrosInNames(dto.Headers, dto.Parameters);
         ValidateBodyEncoding(dto.BodyEncoding);
         var bodyEncoding = NormalizeBodyEncoding(dto.Payload, dto.BodyEncoding);
+        await ValidateOAuthConfigurationAsync(dto.OAuthConfigurationId);
 
         var existing = await _apiCallRepository.GetByIdAsync(dto.Id);
         if (existing == null)
@@ -85,6 +101,7 @@ public sealed class ApiCallManagementService
             LogErrorsToSentry = existing.LogErrorsToSentry,
             BodyEncoding = existing.BodyEncoding,
             ExpectedStatusCode = existing.ExpectedStatusCode,
+            OAuthConfigurationId = existing.OAuthConfigurationId,
             ArchivedAt = DateTime.UtcNow,
             OriginalCreatedAt = existing.CreatedAt,
             OriginalModifiedAt = existing.ModifiedAt
@@ -103,6 +120,7 @@ public sealed class ApiCallManagementService
         existing.LogErrorsToSentry = dto.LogErrorsToSentry;
         existing.BodyEncoding = bodyEncoding;
         existing.ExpectedStatusCode = dto.ExpectedStatusCode;
+        existing.OAuthConfigurationId = dto.OAuthConfigurationId;
         existing.ModifiedAt = DateTime.UtcNow;
 
         var updated = await _apiCallRepository.UpdateAsync(existing);
@@ -202,6 +220,7 @@ public sealed class ApiCallManagementService
             LogErrorsToSentry = apiCall.LogErrorsToSentry,
             BodyEncoding = apiCall.BodyEncoding,
             ExpectedStatusCode = apiCall.ExpectedStatusCode,
+            OAuthConfigurationId = apiCall.OAuthConfigurationId,
             CreatedAt = apiCall.CreatedAt,
             ModifiedAt = apiCall.ModifiedAt
         };
